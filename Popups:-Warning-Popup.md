@@ -13,7 +13,7 @@ The popup depends on two boolean values in `NetworkManager.swift` in the Singlet
 1. `hasNetworkConnection`
 2. `userAcknowledgedNetworkError`
 
-It is necessary this exists in the Singleton as the state of the popup must be know universally across all subclasses. 
+It is necessary this exists in the Singleton as the state of the popup must be shared universally across all instances of `RGSBaseViewController`. 
 
 Finally, control methods are also tied into the following methods available in all its subclasses (though these are not guaranteed or forced):
 
