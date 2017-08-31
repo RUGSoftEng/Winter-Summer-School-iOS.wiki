@@ -1,4 +1,4 @@
-Although identified as `warningPopupButton` in `RGSBaseViewController`, the Warning Popup would be better off called something like `networkErrorPopup, given that it's basically hardwired to display a warning of network connectivity loss.
+Although identified as `warningPopupButton` in `RGSBaseViewController`, the Warning Popup would be better off called something like `networkErrorPopup`, given that it's basically hardwired to display a warning of network connectivity loss.
 
 **Implementation:**
 
