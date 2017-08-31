@@ -15,6 +15,8 @@ The popup depends on two boolean values in `NetworkManager.swift` in the Singlet
 
 It is necessary this exists in the Singleton as the state of the popup must be shared universally across all instances of `RGSBaseViewController`. 
 
+The method `displayWarningPopupIfNeeded` is called automatically in the `viewWillAppear` method of `RGSBaseViewController`.
+
 Finally, control methods are also tied into the following methods available in all its subclasses (though these are not guaranteed or forced):
 
 1. `refreshModelData`
