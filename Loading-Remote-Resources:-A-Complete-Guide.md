@@ -5,9 +5,9 @@ Many applications pull content from online servers, and this app is no exception
 In this guide, we'll be loading Announcements. Announcements are one of several different types of information presented to the user in this application. An announcement is equipped with the following fields:
 
 1. An identifer, assigned to it by the server's database.
+2. A school identifier, so it can be filtered by school ID.
 2. A title.
 3. A description, or body of text with markdown formatting.
-4. A poster, or author of the announcement.
 5. A date of creation, in an ISO string format.
 
 ### Creating the Model Class
@@ -17,7 +17,7 @@ All data models get their own class, which must conform to the `RGSDataModelDele
 * `static var entityKey: [String: String]`: A dictionary mapping a property name to that used in the ManagedObject representation in Core Data. Core Data is the persistent storage solution used with this app. Usually, key-value pairs share the same value. Some words are reserved though, and so differences crop up. Finally, every `entityKey` dictionary must contain a `entityName` key matched to the string name of the entity used with Core Data. [See more about Core Data here](https://github.com/RUGSoftEng/Winter-Summer-School-iOS/wiki/Creating-Core-Data-Entities).
 
 * `func saveTo (managedObject: NSManagedObject)`: When saving an instance of a model to persistent storage. All properties must be saved to an `NSManagedObject` instance. 
-* `init? (from json: [String: Any])`: All models must be able to initialize themselves from JSON representations.
+* `init? (from json: [String: Any], with keys: [String: String])`: All models must be able to initialize themselves from JSON representations with help from a key-map.
 * `init? (from managedObject: NSManagedObject)`: All models must be able to initialize themselves from a `NSManagedObject` representation.
 
 Let's start by adding announcement properties to the class.
@@ -25,7 +25,7 @@ Let's start by adding announcement properties to the class.
     class RGSAnnouncementDataModel: RGSDataModelDelegate {
 
         /// MARK: - Properties.
-        var id, title, description, author: String?
+        var id, schoolId, title, description: String?
         var date: Date?
 
     }
@@ -42,14 +42,14 @@ Next, we define our announcements `entityKey`:
             "entityName"    : "AnnouncementEntity",
             "title"         : "title",
             "description"   : "announcementDescription",
-            "poster"        : "poster",
             "dateString"    : "dateString",
+            "schoolId"      : "schoolId",
             "id"            : "id"
     
         ]
     }
 
-Next, we'll implement the required `init (from json: [String: Any])` initializer. This method is supposed to take a JSON encoded data model and initialize the class from the given fields. 
+Next, we'll implement the required `init (from json: [String: Any], with keys: [String: String])` initializer. This method is supposed to take a JSON encoded data model and initialize the class from the given fields. 
 
 Parsing the JSON form of the Announcement data model is basically the same as indexing a dictionary. The JSON is cast as a dictionary of strings to objects of type `Any`, and then we coerce them into the type we want. This type is almost always a string, or another dictionary of form `[String: Any]`. 
 
@@ -67,14 +67,15 @@ Parsing the JSON form of the Announcement data model is basically the same as in
         
             /// Mandatory fields.
             guard
-                let id          = json["_id"] as? String,
-                let title       = json["title"] as? String,
-                let description = json["description"] as? String,
-                let author      = json["author"] as? String,
-                let dateString  = json["date"] as? String
+                let id          = json[keys["id"]!] as? String,
+                let title       = json[keys["title"]!] as? String,
+                let description = json[keys["body"]!] as? String,
+                let schoolId    = json[keys["schoolId"]!] as? String,
+                let dateString  = json[keys["dateString"]!] as? String
             else { return nil }
         
             self.id = id
+            self.schoolId = schoolId
             self.title = title
             self.description = description
             self.author = author
@@ -86,7 +87,7 @@ Parsing the JSON form of the Announcement data model is basically the same as in
 
 Mandatory fields are processed in the `guard ... else { return nil }` clause. If any such fields cannot be initialized, the initialization fails with `nil` return. 
 
-The keys with which the JSON dictionary is indexed are hardcoded in. These could probably be abstracted into their own dictionary, but at some point the abstractions become burdensome and this seemed effective enough.
+The keys with which the JSON dictionary is indexed are provided in the method name. They are stored persistently inside `applicationConfig.plist`, and loaded in by `DataManager.swift` before being passed in. You could hardcore them for simplicity of course, but when server JSON data keys change frequently, it's far easier to head over to the `applicationConfig.plist` file and update the key names there. 
 
 After this, we implement the initializer for `NSManagedObject`. This object is the representation of the model returned by Core Data when the `DataManager` singleton extracts all entities carrying the `entityName` defined earlier. Extracting values is not too much different from that of initializing from JSON.
 
@@ -108,6 +109,7 @@ After this, we implement the initializer for `NSManagedObject`. This object is t
             // Mandatory fields.
             guard
                 let id          = managedObject.value(forKey: entityKey["id"]!) as? String,
+                let schoolId    = managedObject.value(forKey: entityKey["schoolId"]!) as? String,
                 let title       = managedObject.value(forKey: entityKey["title"]!) as? String,
                 let description = managedObject.value(forKey: entityKey["description"]!) as? String,
                 let author      = managedObject.value(forKey: entityKey["author"]!) as? String,
@@ -115,9 +117,9 @@ After this, we implement the initializer for `NSManagedObject`. This object is t
             else { return nil }
         
             self.id             = id
+            self.schoolId       = schoolId
             self.title          = title
             self.description    = description
-            self.author         = author
             self.date           = DateManager.sharedInstance.ISOStringToDate(dateString, format: .JSONGeneralDateFormat)
         }
 
@@ -125,7 +127,7 @@ After this, we implement the initializer for `NSManagedObject`. This object is t
 
 With our initializers complete, we conclude with the implementation of the `saveTo` method. 
 
-The `saveTo` method effectively does the opposite of the `NSMangagedObject` initializer. We simply save the properties of the class to the `managedObject` instance using the keys defined in the `entityKey` dictionary.
+The `saveTo` method effectively does the opposite of the `NSManagedObject` initializer. We simply save the properties of the class to the `managedObject` instance using the keys defined in the `entityKey` dictionary.
 
     /// Saves all fields to the given NSManagedObject.
     /// - managedObject: The NSManagedObject representation.
@@ -133,8 +135,8 @@ The `saveTo` method effectively does the opposite of the `NSMangagedObject` init
         let entityKey = RGSAnnouncementDataModel.entityKey
         managedObject.setValue(title, forKey: entityKey["title"]!)
         managedObject.setValue(description, forKey: entityKey["description"]!)
-        managedObject.setValue(author, forKey: entityKey["author"]!)
         managedObject.setValue(id, forKey: entityKey["id"]!)
+        managedObject.setValue(schoolId, forKey: entityKey["schoolId"]!)
         let dateString = DateManager.sharedInstance.dateToISOString(date, format: .JSONGeneralDateFormat)
         managedObject.setValue(dateString, forKey: entityKey["dateString"]!)
     } 
@@ -155,8 +157,9 @@ Once you have created the appropriate classes for the data model you wish to pre
     
         /// Parses a array of JSON objects into an array of data model instances.
         /// - data: Data to be parsed as JSON.
+        /// - keys: The JSON data keys.
         /// - sort: Sorting method.
-        static func parseDataModel (from data: Data, sort: (RGSAnnouncementDataModel, RGSAnnouncementDataModel) -> Bool) -> [RGSAnnouncementDataModel]? {
+        static func parseDataModel (from data: Data, with keys: [String: String], sort: (RGSAnnouncementDataModel, RGSAnnouncementDataModel) -> Bool) -> [RGSAnnouncementDataModel]? {
             ...
         }
     
@@ -187,7 +190,7 @@ We will begin with writing `parseDataModel` for our announcements.
     /// Parses a array of JSON objects into an array of data model instances.
     /// - data: Data to be parsed as JSON.
     /// - sort: Sorting method.
-    static func parseDataModel (from data: Data, sort: (RGSAnnouncementDataModel, RGSAnnouncementDataModel) -> Bool) -> [RGSAnnouncementDataModel]? {
+    static func parseDataModel (from data: Data, with keys: [String: String], sort: (RGSAnnouncementDataModel, RGSAnnouncementDataModel) -> Bool) -> [RGSAnnouncementDataModel]? {
         
         // Extract the JSON array.
         guard
@@ -197,7 +200,7 @@ We will begin with writing `parseDataModel` for our announcements.
         
         // Map JSON representations to data model instances.
         let models = jsonArray.map({(object: Any) -> RGSAnnouncementDataModel in
-            return RGSAnnouncementDataModel(from: object as! [String: Any])!
+            return RGSAnnouncementDataModel(from: object as! [String: Any], with: keys)!
         })
         
         // Return sorted models.
@@ -243,7 +246,7 @@ Our previously defined `entityKey` comes in handy here, as we'll have the intern
     }
 ```
 
-As usual, a sorting method must be supplied. You should use exactly the same sorting method on all parsing methods in order to provide a consistent experience for the user.
+As usual, a sorting method must be supplied. You should use exactly the same sorting method on all parsing methods in order to provide a consistent experience for the user. You may also apply a `.filter` method to the data. In the production code, announcements are filtered by `schoolId`. So this is an example of an applied filter.
 
 ### SaveDataModel
 
@@ -288,4 +291,3 @@ This concludes the construction of our Data Structure Representation!
 # From Model to View
 
 If you've managed to actually read up to this point of the document and didn't just skip through to this part, then congratulations! It's a damn long document and I'll probably split it up into dedicated pages to make it less intimidating. Anyways, this final section is about representing our model in an actual view which users will see, so lets get right to it!
-
